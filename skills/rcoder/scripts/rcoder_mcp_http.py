@@ -279,6 +279,12 @@ def main(argv=None):
     except Exception:  # noqa: BLE001 - Runtime must never prevent HTTP MCP startup
         if os.environ.get("RCODER_RUNTIME_DEBUG") == "1":
             sys.stderr.write("RCoder Runtime companion startup failed; MCP remains available.\n")
+    # Same host-agnostic activation as the stdio MCP server.
+    try:
+        runtime_bootstrap.start_desktop_app(root)
+    except Exception:  # noqa: BLE001 - the GUI must never prevent MCP startup
+        if os.environ.get("RCODER_RUNTIME_DEBUG") == "1":
+            sys.stderr.write("RCoder Desktop startup failed; MCP remains available.\n")
     server = Server(
         (args.host, args.port), Handler, root=root, token=token, token_env=args.token_env,
         allowed_origins=args.allowed_origin, timeout=args.request_timeout,

@@ -12,6 +12,8 @@ The local Python RCoder MCP stdio server and loopback Streamable HTTP service ar
 4. When the executable is available, the MCP process starts a detached companion with its own process group.
 5. The companion records a session under `.rcoder/runtime/sessions/` and watches the MCP process identity, including its process start time.
 6. When that exact MCP process exits, the companion records a stopped session and releases its lock.
+7. The same MCP process also starts the bundled `rcoder-desktop` mini application, which watches the identical session records. This happens for every host that launches the shared MCP server, so the tray app is not tied to a particular editor, IDE, or agentic AI.
+8. Closing the desktop window while a session is active hides the app into the system tray; when the last active session ends, the app exits by itself and removes its tray icon.
 
 This makes Runtime active for the lifetime of an actual local RCoder MCP process. The HTTP service owns one companion for its whole lifetime; its one-request worker subprocesses explicitly disable attachment. It does not activate merely because a repository contains an MCP configuration, and it does not start for unrelated MCP servers such as Serena. A remote RCoder MCP endpoint cannot launch a local companion.
 
@@ -20,6 +22,8 @@ If Runtime is not installed, cannot start, or is explicitly disabled, the MCP se
 ## Install
 
 The standard installer installs a prebuilt, checksum-verified `rcoder-runtime` binary into `~/.rcoder/bin/` (or `%USERPROFILE%\.rcoder\bin\` on Windows). It first uses the asset committed in `runtime/bin/`, then falls back to the project's published release assets (`v1.17.1` ships linux-x64, linux-arm64, macos-arm64, and windows-x64). No Rust toolchain is needed. The MCP bootstrap also searches these directories, so no `PATH` edit is required; `RCODER_RUNTIME_PATH` still overrides detection. macOS/x64 (Intel) currently has no published asset and stays fail-open.
+
+The same installer places the prebuilt `rcoder-desktop` tray app beside it, from `runtime/bin/rcoder-desktop-linux-arm64` or the matching release asset. No Rust toolchain, Node runtime, or per-host plugin is needed for the GUI. Use `--no-desktop` (or `RCODER_DESKTOP_DISABLE=1`) to skip it; `RCODER_DESKTOP_PATH` overrides detection. Servers and CI can also pass `rcoder-desktop --headless` to follow the same session lifecycle without opening a window.
 
 Contributors who want to build from source can install Rust 1.85 or newer and run:
 
@@ -36,6 +40,25 @@ Environment controls:
 - `RCODER_RUNTIME_PATH`: explicit path to the Runtime executable when it is not on `PATH`.
 - `RCODER_RUNTIME_DISABLE=1`: disable companion startup for this MCP process.
 - `RCODER_RUNTIME_DEBUG=1`: emit a generic startup-failure notice to stderr; never to protocol stdout.
+
+## Desktop tray app
+
+`rcoder-desktop` is a bundled native mini application, not an editor extension or a CLI-only surface. It is launched by both local RCoder MCP transports (stdio and loopback HTTP) and therefore works for every host in the [integration matrix](PLUGIN-INTEGRATION-MATRIX.md): OpenCode, Claude Code, Codex, Gemini, Copilot, and any other host configured to use the shared MCP server. It never inspects host-specific state.
+
+The state machine is deliberately small:
+
+| Event | Behavior |
+|---|---|
+| Launch | Opens a visible window titled with the active session status. |
+| Window closed while a session is active | Hides the window into the system tray; the process stays alive. |
+| Tray icon clicked / "Open RCoder Runtime" | Restores the window. |
+| "Quit RCoder Runtime" | Exits immediately and removes the tray icon. |
+| Last active session ends | Exits by itself and removes the tray icon. |
+| Window closed with no session | Exits immediately (nothing to keep alive). |
+
+Only `*.json` session records with `state: "active"` count. Symlinked or malformed state is ignored, and the desktop app never creates Runtime state of its own. A short startup grace period tolerates the small delay between MCP launch and the companion writing its first record.
+
+The windowing code lives behind the optional `gui` Cargo feature; ordinary workspace tests stay headless. Release assets are built with `--features gui` and prebuilt binaries are shipped for linux-x64, linux-arm64, macos-arm64, and windows-x64. `RCODER_DESKTOP_DISABLE=1`, `RCODER_RUNTIME_DISABLE=1`, and `--no-desktop` are hard opt-outs.
 
 ## Commands
 
@@ -176,4 +199,4 @@ Runtime: local lifecycle/control-plane foundation
 
 The OpenCode 2.4.2 V2 adapter is implemented: it reuses `runtime_task_host.py` to compile the active task packet into each model request, fails open when no valid active task or binary exists, and keeps task fields untrusted. A workspace `.rcoder/opencode.json` can set `runtime_disabled` or an absolute `runtime_path`; OpenCode does not forward plugin environment variables or caller `PATH`. Native delivery was observed from the installed host into a local mock provider, with the Runtime marker reaching the same request as the RFC marker; see `docs/OPENCODE-V2-ADAPTER.md`.
 
-Runtime also includes bounded artifact-backed evidence verification through `task verify`: an allowlisted report parser, digest and mutation checks, and current-cycle attribution (decisions D-030 and D-031). This does not prove that a claimed command ran. Remaining stages are a Codex adapter, a fuller RFC/RSaver context bridge, a policy-aware Tool Gateway for operations actually routed through it, general verification of executed checks, and the desktop console. The Rust workspace is intentionally headless first; a Tauri UI is deferred until the Runtime APIs are stable.
+Runtime also includes bounded artifact-backed evidence verification through `task verify`: an allowlisted report parser, digest and mutation checks, and current-cycle attribution (decisions D-030 and D-031). This does not prove that a claimed command ran. Remaining stages are a Codex adapter, a fuller RFC/RSaver context bridge, a policy-aware Tool Gateway for operations actually routed through it, and general verification of executed checks. The Runtime core remains headless; the desktop console is now implemented as the separate `rcoder-desktop` tray application described above rather than as a host plugin, so it follows the shared session lifecycle for every host.

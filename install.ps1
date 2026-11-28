@@ -14,7 +14,7 @@ param(
     [string]$Mcp = 'none',
     [string]$SourceDir = '',
     [switch]$ListFeatures,
-    [switch]$Clean,[switch]$NoRfc,[switch]$NoRuntime
+    [switch]$Clean,[switch]$NoRfc,[switch]$NoRuntime,[switch]$NoDesktop
 )
 $ErrorActionPreference = 'Stop'
 if ($ListFeatures) {
@@ -73,6 +73,7 @@ function Invoke-Builtins([string]$Repo,[string]$Base,[string]$UserHome,[string]$
     $arguments = @($python.PreArgs) + @($helper, 'setup', '--root', $Base, '--source', $Repo, '--home', $UserHome)
     if ($NoRfc) { $arguments += @('--no-rfc') }
     if ($NoRuntime) { $arguments += @('--no-runtime') }
+    if ($NoDesktop) { $arguments += @('--no-desktop') }
     if ($DryRun) { $arguments += @('--dry-run') }
     try { & $python.Exe @arguments } catch { Write-Host "Warning: built-in setup reported a problem: $($_.Exception.Message)" }
 }

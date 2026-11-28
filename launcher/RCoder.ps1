@@ -154,7 +154,7 @@ function Assert-NoReparsePoint {
 function Invoke-RCoderBuiltins {
     param(
         [Parameter(Mandatory = $true)][string]$Base,
-        [switch]$NoRfc,[switch]$NoRuntime
+        [switch]$NoRfc,[switch]$NoRuntime,[switch]$NoDesktop
     )
     $python = Get-RcoderPython
     if ($null -eq $python) { Write-Host 'Warning: Python 3 not found; RFC/Runtime setup skipped.'; return }
@@ -163,6 +163,7 @@ function Invoke-RCoderBuiltins {
     $arguments = @($python.Prefix) + @($helper, 'setup', '--root', $Base, '--source', $AppRoot, '--home', $HomeRoot)
     if ($NoRfc) { $arguments += @('--no-rfc') }
     if ($NoRuntime) { $arguments += @('--no-runtime') }
+    if ($NoDesktop) { $arguments += @('--no-desktop') }
     try { & $python.Source @arguments } catch { Write-Host "Warning: built-in setup reported a problem: $($_.Exception.Message)" }
 }
 
@@ -176,7 +177,9 @@ function Read-BuiltinSelection {
     $choice = (Read-Host 'Built-in RFC / Runtime').Trim()
     if ([string]::IsNullOrWhiteSpace($choice)) { $choice = '1' }
     if ($choice -notin @('1', '2', '3', '4')) { Write-Host 'Invalid selection; using default.'; $choice = '1' }
-    return @{ NoRfc = ($choice -in @('3', '4')); NoRuntime = ($choice -in @('2', '4')) }
+    # The desktop tray app follows Runtime sessions, so it is installed with Runtime.
+    return @{ NoRfc = ($choice -in @('3', '4')); NoRuntime = ($choice -in @('2', '4'));
+              NoDesktop = ($choice -in @('2', '4')) }
 }
 
 function Invoke-RCoderTarget {
@@ -186,7 +189,7 @@ function Invoke-RCoderTarget {
         [Parameter(Mandatory = $true)][string]$Base,
         [Parameter(Mandatory = $true)][ValidateSet('install', 'uninstall')][string]$Action,
         [string]$Features = 'rsaver,rscan',
-        [switch]$Clean,[switch]$NoRfc,[switch]$NoRuntime
+        [switch]$Clean,[switch]$NoRfc,[switch]$NoRuntime,[switch]$NoDesktop
     )
     $selectedFeatures = @()
     foreach ($part in ($Features -split ',')) {
@@ -232,7 +235,7 @@ function Invoke-RCoderTarget {
 
     if (-not $Clean -and (Test-SameDirectory -Left $SkillSource -Right $destination)) {
         Write-Host "Already current: $($Target.label) ($destination)"
-        Invoke-RCoderBuiltins -Base $Base -NoRfc:$NoRfc -NoRuntime:$NoRuntime
+        Invoke-RCoderBuiltins -Base $Base -NoRfc:$NoRfc -NoRuntime:$NoRuntime -NoDesktop:$NoDesktop
         return
     }
 
@@ -260,7 +263,7 @@ function Invoke-RCoderTarget {
         # Windows PowerShell 5.1 'Set-Content -Encoding UTF8' adds a BOM that breaks strict JSON readers.
         [IO.File]::WriteAllText($featureManifest, $state + "`n", (New-Object System.Text.UTF8Encoding($false)))
         Write-Host "Enabled optional tools: $Features"
-        Invoke-RCoderBuiltins -Base $Base -NoRfc:$NoRfc -NoRuntime:$NoRuntime
+        Invoke-RCoderBuiltins -Base $Base -NoRfc:$NoRfc -NoRuntime:$NoRuntime -NoDesktop:$NoDesktop
     }
     catch {
         if (Test-Path -LiteralPath $stage) {
@@ -416,7 +419,7 @@ try {
             }
             $action = if ($actionChoice -eq '1' -or $actionChoice -eq '5') { 'install' } else { 'uninstall' }
             Invoke-RCoderTarget -Target $target -Scope $scope -Base $base -Action $action -Features $features `
-                -Clean:($actionChoice -eq '5') -NoRfc:$builtins.NoRfc -NoRuntime:$builtins.NoRuntime
+                -Clean:($actionChoice -eq '5') -NoRfc:$builtins.NoRfc -NoRuntime:$builtins.NoRuntime -NoDesktop:$builtins.NoDesktop
             if ($action -eq 'install' -and $mcpMode -ne 'none') {
                 $installed = Join-Path (Join-Path $base (Join-Path $rootPath 'skills')) 'rcoder'
                 Invoke-RCoderMcpSetup -Mode $mcpMode -TargetId ([string]$target.id) -Scope $scope -Base $base -SkillDestination $installed

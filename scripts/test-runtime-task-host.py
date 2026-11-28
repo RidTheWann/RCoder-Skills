@@ -330,6 +330,14 @@ class RuntimeTaskHostTests(unittest.TestCase):
         )
         runner.assert_not_called()
 
+    def test_installed_binary_is_found_without_path(self) -> None:
+        name = "rcoder-runtime.exe" if os.name == "nt" else "rcoder-runtime"
+        installed = self.root / ".rcoder" / "bin" / name
+        installed.parent.mkdir(parents=True)
+        installed.write_bytes(b"installed binary placeholder")
+        env = {"PATH": "", "HOME": str(self.root)}
+        self.assertEqual(runtime_task_host._resolve_runtime_binary(env), str(installed))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

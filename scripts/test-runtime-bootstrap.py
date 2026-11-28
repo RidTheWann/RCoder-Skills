@@ -113,6 +113,67 @@ def main():
             project, runtime_binary="/bad/rcoder-runtime", popen=broken_launch
         )
 
+        # The desktop mini app is opened from the shared MCP activation path,
+        # so every configured host gets it, not only Claude Code.
+        desktop_launch = Mock()
+        with patch.dict(os.environ, {"PATH": "/usr/bin", "RCODER_TEST_API_KEY": "secret"}):
+            assert runtime_bootstrap.start_desktop_app(
+                project, desktop_binary="/opt/rcoder-desktop", platform="linux",
+                popen=desktop_launch
+            )
+        assert desktop_launch.call_args.args[0] == [
+            "/opt/rcoder-desktop", "--project", str(project)
+        ]
+        desktop_options = desktop_launch.call_args.kwargs
+        assert desktop_options["start_new_session"] is True
+        assert "RCODER_TEST_API_KEY" not in desktop_options["env"]
+
+        windows_desktop = Mock()
+        assert runtime_bootstrap.start_desktop_app(
+            project, desktop_binary="C:/tools/rcoder-desktop.exe", platform="win32",
+            popen=windows_desktop
+        )
+        assert windows_desktop.call_args.kwargs["creationflags"] == 0x00000008
+
+        desktop_disabled = Mock()
+        with patch.dict(os.environ, {"RCODER_DESKTOP_DISABLE": "1"}):
+            assert not runtime_bootstrap.start_desktop_app(
+                project, desktop_binary="/opt/rcoder-desktop", popen=desktop_disabled
+            )
+        desktop_disabled.assert_not_called()
+
+        installed_desktop = Mock()
+        binary = project / ".rcoder" / "bin" / (
+            "rcoder-desktop.exe" if os.name == "nt" else "rcoder-desktop"
+        )
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        binary.write_bytes(b"placeholder")
+        with patch.dict(os.environ, {"PATH": "", "HOME": str(project)}), \
+             patch.object(runtime_bootstrap.shutil, "which", return_value=None):
+            assert runtime_bootstrap.start_desktop_app(
+                project, platform="linux", popen=installed_desktop
+            )
+        assert installed_desktop.call_args.args[0][0] == str(binary)
+
+        # Both MCP transports activate the desktop app; the companion alone
+        # would leave non-Claude hosts without the tray experience.
+        with patch.dict(os.environ, {"RCODER_WORKSPACE_ROOT": str(project)}), \
+             patch.object(rcoder_mcp.runtime_bootstrap, "start_runtime_companion"), \
+             patch.object(rcoder_mcp.runtime_bootstrap, "start_desktop_app") as desktop_start, \
+             patch.object(rcoder_mcp, "serve", return_value=0):
+            assert rcoder_mcp.main([]) == 0
+            desktop_start.assert_called_once_with(project)
+
+        http_server = Mock()
+        http_server.server_port = 8765
+        with patch.dict(os.environ, {
+            "RCODER_MCP_TOKEN": "x" * 40, "RCODER_WORKSPACE_ROOT": str(project)
+        }), patch.object(rcoder_mcp_http, "Server", return_value=http_server), \
+             patch.object(rcoder_mcp_http.runtime_bootstrap, "start_runtime_companion"), \
+             patch.object(rcoder_mcp_http.runtime_bootstrap, "start_desktop_app") as desktop_start:
+            assert rcoder_mcp_http.main(["--port", "0"]) == 0
+            desktop_start.assert_called_once_with(project)
+
     print("RCoder Runtime bootstrap tests passed")
     return 0
 

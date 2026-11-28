@@ -94,6 +94,7 @@ Options:
   --clean             Clean reinstall: replace the bundle and regenerate managed state (recommended)
   --no-rfc            Skip built-in RFC store initialization
   --no-runtime        Skip installation of the bundled Runtime binary
+  --no-desktop        Skip installation of the bundled desktop tray app
   --features <csv>    Optional tools to enable: rsaver,rscan (default: both)
   --list-features     Show optional tools with short descriptions
   --mcp <mode>        MCP server setup after install: none (default) | show (print config) | install (set up automatically)
@@ -209,7 +210,7 @@ function parseArgs(args) {
     target: 'agents', scope: 'project', projectDir: process.cwd(),
     homeDir: HOME, dryRun: false, uninstall: false, interactive: false,
     listTargets: false, noLauncher: false, listFeatures: false,
-    clean: false, noRfc: false, noRuntime: false,
+    clean: false, noRfc: false, noRuntime: false, noDesktop: false,
     features: 'rsaver,rscan', mcp: 'none'
   };
   for (let i = 0; i < args.length; i += 1) {
@@ -224,6 +225,7 @@ function parseArgs(args) {
     if (arg === '--clean') { options.clean = true; continue; }
     if (arg === '--no-rfc') { options.noRfc = true; continue; }
     if (arg === '--no-runtime') { options.noRuntime = true; continue; }
+    if (arg === '--no-desktop') { options.noDesktop = true; continue; }
     if (arg === '--list-features') { options.listFeatures = true; continue; }
     if (arg === '--mcp') {
       if (!args[i + 1] || args[i + 1].startsWith('--')) throw new Error('Missing value for --mcp');
@@ -1007,7 +1009,8 @@ async function askBuiltinSelection(rl) {
   console.log('  4. Neither');
   const choice = await ask(rl, '\nBuilt-in RFC / Runtime: ', '1');
   if (!['1', '2', '3', '4'].includes(choice)) throw new Error('Invalid built-in selection.');
-  return { noRfc: ['3', '4'].includes(choice), noRuntime: ['2', '4'].includes(choice) };
+  return { noRfc: ['3', '4'].includes(choice), noRuntime: ['2', '4'].includes(choice),
+           noDesktop: ['2', '4'].includes(choice) };
 }
 
 function writeFeatureManifest(options, target) {
@@ -1047,6 +1050,7 @@ function runBuiltins(options, target) {
   const args = ['setup', '--root', root, '--source', PACKAGE_ROOT, '--home', path.resolve(options.homeDir)];
   if (options.noRfc) args.push('--no-rfc');
   if (options.noRuntime) args.push('--no-runtime');
+  if (options.noDesktop) args.push('--no-desktop');
   if (options.dryRun) args.push('--dry-run');
   const result = spawnSync(python.exe, [...python.pre, helper, ...args], {
     cwd: PACKAGE_ROOT, encoding: 'utf8', timeout: 60000,
@@ -1419,6 +1423,7 @@ async function runInteractive(options) {
         const builtins = await askBuiltinSelection(rl);
         options.noRfc = builtins.noRfc;
         options.noRuntime = builtins.noRuntime;
+        options.noDesktop = builtins.noDesktop;
       }
       if (action === '4') {
         console.log('\nThis configures the MCP server for hosts where RCoder is already installed.');

@@ -619,8 +619,21 @@ def main():
     check("RCODER_RUNTIME_DISABLE" in runtime_bootstrap
           and "RCODER_RUNTIME_PATH" in runtime_bootstrap
           and "start_new_session" in runtime_bootstrap
-          and '"env": runtime_environment()' in runtime_bootstrap,
+          and '"env": runtime_environment' in runtime_bootstrap,
           "G8: Runtime bootstrap must remain opt-out, configurable, and detached")
+    check("start_desktop_app(State.root)" in runtime_mcp
+          and "start_desktop_app(root)" in runtime_http
+          and "RCODER_DESKTOP_DISABLE" in runtime_bootstrap
+          and "RCODER_DESKTOP_PATH" in runtime_bootstrap
+          and "should_stay_in_tray" in read(
+              ROOT / "runtime" / "crates" / "desktop-core" / "src" / "lib.rs"),
+          "G8: desktop tray app must activate from both MCP transports and stay host-agnostic")
+    for relative in ("scripts/install.sh", "install.ps1", "scripts/install.ps1",
+                     "launcher/RCoder.ps1", "scripts/rcoder.mjs"):
+        check("--no-desktop" in read(ROOT / relative) or "NoDesktop" in read(ROOT / relative),
+              f"G8: {relative} must expose the --no-desktop opt-out")
+    check("rcoder-desktop" in read(ROOT / ".github" / "workflows" / "runtime-assets.yml"),
+          "G8: release assets workflow must build the desktop tray app")
     check("D-025" in read(ROOT / "docs" / "DECISIONS.md")
           and (ROOT / "docs" / "RUNTIME.md").is_file(),
           "G8: D-025 and Runtime architecture docs must describe the local MCP lifecycle")

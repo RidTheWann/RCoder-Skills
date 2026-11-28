@@ -5,7 +5,7 @@ param(
  [string]$ProjectDir=(Get-Location).Path,[string]$HomeDir=$HOME,
   [switch]$DryRun,[switch]$Uninstall,
   [string]$Features='rsaver,rscan',[switch]$ListFeatures,
-  [switch]$Clean,[switch]$NoRfc,[switch]$NoRuntime,
+  [switch]$Clean,[switch]$NoRfc,[switch]$NoRuntime,[switch]$NoDesktop,
   [ValidateSet('none','show','install')][string]$Mcp='none'
 )
 $ErrorActionPreference='Stop'
@@ -77,6 +77,7 @@ function Invoke-Builtins{
  $arguments=@($python.PreArgs)+@($helper,'setup','--root',$base,'--source',$repoDir,'--home',$HomeDir)
  if($NoRfc){$arguments+=@('--no-rfc')}
  if($NoRuntime){$arguments+=@('--no-runtime')}
+ if($NoDesktop){$arguments+=@('--no-desktop')}
  if($DryRun){$arguments+=@('--dry-run')}
  try{& $python.Exe @arguments}catch{Write-Output "Warning: built-in setup reported a problem: $($_.Exception.Message)"}
 }

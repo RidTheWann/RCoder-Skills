@@ -22,29 +22,36 @@ DEFAULT_SOURCE = SKILL_DIR.parent.parent
 RFC_SCRIPT = SKILL_DIR / "scripts" / "context_fabric.py"
 BUNDLED_BIN_DIR = Path("runtime") / "bin"
 RUNTIME_BINARY_NAME = "rcoder-runtime.exe" if os.name == "nt" else "rcoder-runtime"
+DESKTOP_BINARY_NAME = "rcoder-desktop.exe" if os.name == "nt" else "rcoder-desktop"
 ENV_ALLOWLIST = (
     "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "WINDIR", "TEMP", "TMP",
     "TMPDIR", "LANG", "LC_ALL", "PYTHONUTF8", "PYTHONIOENCODING",
     "RCODER_RUNTIME_PATH", "RCODER_RUNTIME_DISABLE",
+    "RCODER_DESKTOP_PATH", "RCODER_DESKTOP_DISABLE",
 )
+DISABLED = {"1", "true", "yes", "on"}
 
 
 def safe_env() -> dict[str, str]:
     return {key: os.environ[key] for key in ENV_ALLOWLIST if key in os.environ}
 
 
-def runtime_candidates() -> list[Path]:
-    names = ("rcoder-runtime.exe", "rcoder-runtime") if os.name == "nt" else ("rcoder-runtime",)
+def installed_candidates(name: str) -> list[Path]:
     candidates: list[Path] = []
-    for name in names:
-        located = shutil.which(name)
-        if located:
-            candidates.append(Path(located))
-        home = os.environ.get("HOME") or os.environ.get("USERPROFILE")
-        if home:
-            candidates.append(Path(home) / ".cargo" / "bin" / name)
+    located = shutil.which(name)
+    if located:
+        candidates.append(Path(located))
+    home = os.environ.get("HOME") or os.environ.get("USERPROFILE")
+    if home:
+        for directory in (".cargo/bin", ".rcoder/bin", ".local/bin"):
+            candidates.append(Path(home) / directory / name)
     seen: set[str] = set()
     return [item for item in candidates if not (str(item) in seen or seen.add(str(item)))]
+
+
+def runtime_candidates() -> list[Path]:
+    names = ("rcoder-runtime.exe", "rcoder-runtime") if os.name == "nt" else ("rcoder-runtime",)
+    return [item for name in names for item in installed_candidates(name)]
 
 
 def setup_rfc(root: Path, dry_run: bool) -> bool:
@@ -90,11 +97,10 @@ def platform_key() -> str | None:
     return None
 
 
-def bundled_binary(source: Path | None, key: str) -> Path | None:
+def bundled_binary(source: Path | None, key: str, kind: str = "runtime") -> Path | None:
     if not source:
         return None
-    suffix = ".exe" if os.name == "nt" else ""
-    candidate = source / BUNDLED_BIN_DIR / f"rcoder-runtime-{key}{suffix}"
+    candidate = source / BUNDLED_BIN_DIR / asset_name(key, kind)
     return candidate if candidate.is_file() else None
 
 
@@ -116,8 +122,9 @@ def verify_digest(binary: Path, source: Path) -> bool:
     return True
 
 
-def asset_name(key: str) -> str:
-    return f"rcoder-runtime-{key}.exe" if os.name == "nt" else f"rcoder-runtime-{key}"
+def asset_name(key: str, kind: str = "runtime") -> str:
+    suffix = ".exe" if os.name == "nt" else ""
+    return f"rcoder-{kind}-{key}{suffix}"
 
 
 def default_release_base(source: Path | None) -> str | None:
@@ -138,12 +145,14 @@ def normalize_base(base: str | None, source: Path | None) -> str:
     return default_release_base(source) or ""
 
 
-def download_asset(base_url: str, key: str, home: Path, dry_run: bool) -> bool:
-    name = asset_name(key)
+def download_asset(base_url: str, key: str, home: Path, dry_run: bool,
+                   kind: str = "runtime") -> bool:
+    name = asset_name(key, kind)
+    label = kind.capitalize()
     if not base_url:
         return False
     if dry_run:
-        print(f"[Runtime] would download {name} from the project release")
+        print(f"[{label}] would download {name} from the project release")
         return True
     try:
         with urllib.request.urlopen(base_url.rstrip("/") + "/SHA256SUMS", timeout=30) as response:
@@ -166,15 +175,15 @@ def download_asset(base_url: str, key: str, home: Path, dry_run: bool) -> bool:
         print(f"[Runtime] download refused: checksum mismatch for {name}", file=sys.stderr)
         return False
     destination_dir = home / ".rcoder" / "bin"
-    destination = destination_dir / RUNTIME_BINARY_NAME
+    destination = destination_dir / (DESKTOP_BINARY_NAME if kind == "desktop" else RUNTIME_BINARY_NAME)
     try:
         destination_dir.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(payload)
         destination.chmod(0o755)
     except OSError as error:
-        print(f"[Runtime] download refused: could not write binary: {error}", file=sys.stderr)
+        print(f"[{label}] download refused: could not write binary: {error}", file=sys.stderr)
         return False
-    print(f"[Runtime] installed release asset {name} at {destination}")
+    print(f"[{label}] installed release asset {name} at {destination}")
     return True
 
 
@@ -221,6 +230,58 @@ def setup_runtime(root: Path, source: Path | None, dry_run: bool, home: Path | N
     return True
 
 
+def setup_desktop(root: Path, source: Path | None, dry_run: bool, home: Path | None = None,
+                  release_base: str | None = None) -> bool:
+    """Install the prebuilt desktop tray app; fail open when unavailable."""
+    if os.environ.get("RCODER_DESKTOP_DISABLE", "").strip().lower() in DISABLED:
+        print("[Desktop] skipped: explicitly disabled")
+        return False
+    if os.environ.get("RCODER_RUNTIME_DISABLE", "").strip().lower() in DISABLED:
+        print("[Desktop] skipped: Runtime is disabled")
+        return False
+
+    explicit = os.environ.get("RCODER_DESKTOP_PATH")
+    if explicit and Path(explicit).is_file():
+        print(f"[Desktop] ready: {explicit}")
+        return True
+    existing = next((item for item in installed_candidates(DESKTOP_BINARY_NAME)
+                     if item.is_file()), None)
+    if existing:
+        print(f"[Desktop] ready: {existing}")
+        return True
+
+    key = platform_key()
+    asset = bundled_binary(source, key, "desktop") if key else None
+    home = home or Path(os.environ.get("HOME") or os.environ.get("USERPROFILE") or root)
+    if dry_run:
+        if asset:
+            print(f"[Desktop] would install the bundled binary {asset.name}")
+        elif key:
+            print(f"[Desktop] would try the project release asset for {key}")
+        else:
+            print("[Desktop] no asset for this platform; desktop app stays optional")
+        return True
+    if not asset:
+        if key and release_base:
+            return download_asset(release_base, key, home, False, "desktop")
+        print(f"[Desktop] skipped: no asset for {platform.platform()} ({key or 'unsupported'})",
+              file=sys.stderr)
+        return False
+    if not verify_digest(asset, source):
+        return False
+    destination_dir = home / ".rcoder" / "bin"
+    destination = destination_dir / DESKTOP_BINARY_NAME
+    try:
+        destination_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(asset, destination)
+        destination.chmod(0o755)
+    except OSError as error:
+        print(f"[Desktop] skipped: could not install binary: {error}", file=sys.stderr)
+        return False
+    print(f"[Desktop] installed bundled binary at {destination}")
+    return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -231,6 +292,7 @@ def main() -> int:
     setup.add_argument("--release-base", help="base URL/local directory for release assets")
     setup.add_argument("--no-rfc", action="store_true", help="skip RFC store initialization")
     setup.add_argument("--no-runtime", action="store_true", help="skip Runtime setup")
+    setup.add_argument("--no-desktop", action="store_true", help="skip the desktop tray app")
     setup.add_argument("--dry-run", action="store_true", help="print actions without writing")
     args = parser.parse_args()
 
@@ -245,6 +307,8 @@ def main() -> int:
             home = Path(args.home).expanduser() if args.home else None
             base = normalize_base(args.release_base, source if source.is_dir() else None)
             setup_runtime(root, source if source.is_dir() else None, args.dry_run, home, base)
+            if not args.no_desktop:
+                setup_desktop(root, source if source.is_dir() else None, args.dry_run, home, base)
     return 0
 
 
