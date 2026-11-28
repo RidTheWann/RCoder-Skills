@@ -36,16 +36,26 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxdo-dev libayatana-appindicator3-dev
       - name: Build Runtime
         run: cargo build --release --manifest-path runtime/Cargo.toml -p rcoder-runtime
-      - name: Stage asset and checksum
+      - name: Build desktop tray app
+        run: cargo build --release --manifest-path runtime/Cargo.toml -p rcoder-desktop --features gui
+      - name: Stage assets and checksums
         shell: bash
         run: |
           mkdir -p stage
-          name="rcoder-runtime-${{ matrix.target }}"
-          if [ "${{ matrix.os }}" = "windows-latest" ]; then name="${name}.exe"; fi
-          cp "runtime/target/release/${{ matrix.binary }}" "stage/${name}"
-          (cd stage && sha256sum "${name}" > "${name}.sha256")
+          suffix=""
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then suffix=".exe"; fi
+          runtime_name="rcoder-runtime-${{ matrix.target }}${suffix}"
+          desktop_name="rcoder-desktop-${{ matrix.target }}${suffix}"
+          cp "runtime/target/release/${{ matrix.binary }}" "stage/${runtime_name}"
+          cp "runtime/target/release/rcoder-desktop${suffix}" "stage/${desktop_name}"
+          (cd stage && sha256sum "${runtime_name}" > "${runtime_name}.sha256" && sha256sum "${desktop_name}" > "${desktop_name}.sha256")
       - uses: actions/upload-artifact@v4
         with:
           name: runtime-asset-${{ matrix.target }}

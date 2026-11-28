@@ -85,6 +85,16 @@ def _resolve_runtime_binary(environment: Mapping[str, str]) -> Optional[str]:
     if not candidate and os.name == "nt":
         candidate = shutil.which("rcoder-runtime.exe", path=environment.get("PATH"))
     if not candidate:
+        # Installers place the prebuilt binary here without editing PATH.
+        home = environment.get("HOME") or environment.get("USERPROFILE")
+        name = "rcoder-runtime.exe" if os.name == "nt" else "rcoder-runtime"
+        if home:
+            for relative in (".rcoder/bin", ".local/bin"):
+                installed = Path(home) / relative / name
+                if installed.is_file():
+                    candidate = str(installed)
+                    break
+    if not candidate:
         return None
     try:
         path = Path(candidate).expanduser().resolve(strict=True)

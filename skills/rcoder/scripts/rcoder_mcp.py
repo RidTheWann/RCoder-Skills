@@ -1766,6 +1766,15 @@ def main(argv=None) -> int:
     except Exception:  # noqa: BLE001 - Runtime must never prevent MCP startup
         if os.environ.get("RCODER_RUNTIME_DEBUG") == "1":
             sys.stderr.write("RCoder Runtime companion startup failed; MCP remains available.\n")
+    # The desktop mini application is host-agnostic: the shared MCP server
+    # activates it for every configured host. It watches the same Runtime
+    # session records, hides to the tray on window close while a session is
+    # active, and exits by itself when the session ends.
+    try:
+        runtime_bootstrap.start_desktop_app(State.root)
+    except Exception:  # noqa: BLE001 - the GUI must never prevent MCP startup
+        if os.environ.get("RCODER_RUNTIME_DEBUG") == "1":
+            sys.stderr.write("RCoder Desktop startup failed; MCP remains available.\n")
     return serve()
 
 

@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/rcoder-runtime", "crates/runtime-core"]
+members = ["apps/rcoder-runtime", "apps/rcoder-desktop", "crates/runtime-core", "crates/desktop-core"]
 resolver = "2"
 
 [workspace.package]
@@ -18,3 +18,6 @@ sha2 = "0.10"
 sysinfo = "0.33"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 uuid = { version = "1", features = ["v4"] }
+# tao -> url -> idna: pin the last url release that avoids icu 2.x, which
+# requires Rust 1.88. The workspace stays buildable on the declared 1.85 MSRV.
+url = "=2.5.0"

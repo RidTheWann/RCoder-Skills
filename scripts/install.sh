@@ -26,6 +26,7 @@ Optional integrations:
   --clean                  Clean reinstall: replace the bundle and regenerate managed state (recommended).
   --no-rfc                 Skip built-in RFC store initialization.
   --no-runtime             Skip installation of the bundled Runtime binary.
+  --no-desktop             Skip installation of the bundled desktop tray app.
 EOF
 }
 TARGET=agents
@@ -40,6 +41,7 @@ MCP=none
 CLEAN=0
 RFC_SETUP=1
 RUNTIME_SETUP=1
+DESKTOP_SETUP=1
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -83,6 +85,7 @@ while [ "$#" -gt 0 ]; do
     --clean) CLEAN=1; shift ;;
     --no-rfc) RFC_SETUP=0; shift ;;
     --no-runtime) RUNTIME_SETUP=0; shift ;;
+    --no-desktop) DESKTOP_SETUP=0; shift ;;
     --doctor) DOCTOR=1; shift ;;
     --yes|-y) shift ;; # No prompt is used; accept the flag for automation compatibility.
     -h|--help) usage; exit 0 ;;
@@ -267,6 +270,7 @@ run_builtins(){
   set -- setup --root "$BASE" --source "$SCRIPT_DIR/.." --home "$HOME_DIR"
   [ "$RFC_SETUP" -eq 1 ] || set -- "$@" --no-rfc
   [ "$RUNTIME_SETUP" -eq 1 ] || set -- "$@" --no-runtime
+  [ "$DESKTOP_SETUP" -eq 1 ] || set -- "$@" --no-desktop
   [ "$DRY" -eq 1 ] && set -- "$@" --dry-run
   "$PY" "$HELPER" "$@" || echo 'Warning: built-in setup reported a problem.'
 }

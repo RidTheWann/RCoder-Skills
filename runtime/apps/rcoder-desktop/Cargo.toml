@@ -1,0 +1,27 @@
+[package]
+name = "rcoder-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "rcoder-desktop"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+rcoder-desktop-core = { path = "../../crates/desktop-core" }
+# Pins the url version shared with tao to the Rust 1.85-compatible release.
+url.workspace = true
+
+# GUI dependencies are optional so ordinary workspace tests stay headless and
+# never require GTK/WebView system libraries. Release assets build with
+# `--features gui`; see .github/workflows/runtime-assets.yml.
+tao = { version = "0.37", optional = true }
+tray-icon = { version = "0.24", optional = true }
+
+[features]
+default = []
+gui = ["dep:tao", "dep:tray-icon"]

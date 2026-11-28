@@ -35,6 +35,8 @@ Plain text, if Mermaid is not available: `objective → recon → focus → act 
 
 RCoder is an **instruction and tooling layer**. It does not replace model inference, grant permissions, or turn a stored record into proof of model delivery.
 
+Runtime also ships as a **bundled desktop mini app** (`rcoder-desktop`), not just a CLI or a hook inside an editor. It opens a window when a local RCoder MCP session starts; closing that window during an active session keeps it alive in the system tray, and it exits by itself when the session ends. Because it is launched by the shared MCP server, the same behavior applies to every host listed in the [integration matrix](docs/PLUGIN-INTEGRATION-MATRIX.md), not only Claude Code. End users need no Rust toolchain; prebuilt binaries are installed or downloaded by the installer. See [Runtime](docs/RUNTIME.md#desktop-tray-app).
+
 ### Choose your path
 
 | You want to… | Start here |
