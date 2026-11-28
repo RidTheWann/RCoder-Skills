@@ -4,6 +4,8 @@ RCoder follows Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-11-28
+
 ### Added
 - Bundled `rcoder-desktop` mini application: a native window that hides into the system tray when closed during an active Runtime session and exits automatically when the last session ends. It is launched by both local RCoder MCP transports, so every supported host gets the same tray behavior rather than only Claude Code.
 - Prebuilt desktop assets for linux-x64, linux-arm64, macos-arm64, and windows-x64, plus a `--no-desktop` / `RCODER_DESKTOP_DISABLE=1` opt-out and a headless mode for servers and CI.
